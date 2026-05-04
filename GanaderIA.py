@@ -1,8 +1,9 @@
-#!/usr/bin/env python3
+#!C:/Users/Alberto/OneDrive - Universidad de Castilla-La Mancha/Documentos/BigData_BBDD_Avanzadas/DemoBigData_BBDDAvanzadas/venv/Scripts/python.exe
 """
 GanaderIA.py
 """
 import os
+import random
 import time
 from typing import Optional
 from pymongo import MongoClient
@@ -229,20 +230,28 @@ def generar_lista_productos_ejemplo():
 def contar_productos(productos):
     """Cuenta cantidades por producto en la lista de ejemplo.
 
-    Devuelve dict con total_unidades (suma de cantidades) y por_elemento.
+    Devuelve dict por elemento, incluyendo cantidad y unidad.
     """
     if not productos:
         print("No hay productos para contar.")
         return None
+
     por_elemento = {}
-    total_unidades = 0
     for p in productos:
         nombre = p.get('elemento')
-        cantidad = int(p.get('cantidad', 0))
-        por_elemento[nombre] = por_elemento.get(nombre, 0) + cantidad
-        total_unidades += cantidad
-    print(f"✓ Conteo productos - total unidades: {total_unidades}; por elemento: {por_elemento}")
-    return {'total_unidades': total_unidades, 'por_elemento': por_elemento}
+        unidad = p.get('unidad', '')
+        cantidad = float(p.get('cantidad', 0))
+
+        if nombre not in por_elemento:
+            por_elemento[nombre] = {'cantidad': 0.0, 'unidad': unidad}
+
+        por_elemento[nombre]['cantidad'] += cantidad
+
+    print("✓ Conteo productos por elemento:")
+    for nombre, info in por_elemento.items():
+        print(f"- {nombre}: {info['cantidad']} {info['unidad']}")
+
+    return por_elemento
 
 
 def analizar_mercado(db):
@@ -314,7 +323,7 @@ def simular_chat_ganaderos():
     print("\n--- Chat de coordinación ganadera ---")
     for usuario, texto in mensajes:
         print(f"[{usuario}] {texto}")
-        time.sleep(0.8)
+        time.sleep(random.uniform(1, 3))
 
 
 def predecir_enfermedades(db):
@@ -476,7 +485,7 @@ def ganaderIA(db):
 
 def main():
     db = conectar_mongodb()
-    if db:
+    if db is not None:
         print('Base de datos seleccionada:', db.name)
 
     datosDron, datosMercado, datosAnimales = cargarDatos()
