@@ -297,13 +297,155 @@ def analizar_mercado(db):
 
     return recomendaciones
 
+
+def simular_chat_ganaderos():
+    """Simula una conversación de coordinación entre varios ganaderos."""
+    mensajes = [
+        ("Ganadero Juan", "Buenos días, tengo exceso de leche. ¿Alguien puede recoger 120 litros?"),
+        ("Ganadera Marta", "Yo puedo recoger 60 litros esta tarde si te parece bien."),
+        ("Ganadero Luis", "Perfecto, yo me encargo de los otros 60 litros por la mañana."),
+        ("Ganadera Ana", "En mi zona hay escasez de lana. ¿Alguien tiene stock disponible?"),
+        ("Ganadero Pedro", "Yo tengo 40 kilos de lana listos para envío."),
+        ("Ganadera Marta", "Coordinamos transporte conjunto para reducir costes."),
+        ("Ganadero Juan", "Genial, así también optimizamos la ruta entre praderaAlta y rio."),
+        ("Sistema", "Coordinación completada: leche repartida y envío de lana programado."),
+    ]
+
+    print("\n--- Chat de coordinación ganadera ---")
+    for usuario, texto in mensajes:
+        print(f"[{usuario}] {texto}")
+        time.sleep(0.8)
+
+
+def predecir_enfermedades(db):
+    """Predice posibles enfermedades a partir de estado_animales en MongoDB."""
+    if db is None:
+        print("No hay conexión a la base de datos para predecir enfermedades.")
+        return None
+
+    try:
+        documentos = list(db['estado_animales'].find({}, {'_id': 0}))
+    except Exception as e:
+        print(f"Error al obtener estado de animales desde MongoDB: {e}")
+        return None
+
+    if not documentos:
+        print("No hay datos en la colección 'estado_animales'.")
+        return None
+
+    # Lista de patrones simples (temperatura + anomalía) para simular diagnóstico.
+    patrones = [
+        {'enfermedad': 'Fiebre', 'temp_min': 39.0, 'anomalias': ['fiebre']},
+        {'enfermedad': 'Mastitis', 'temp_min': 38.8, 'anomalias': ['mastitis']},
+        {'enfermedad': 'Infección ocular', 'temp_min': 38.4, 'anomalias': ['infeccion_ocular', 'conjuntivitis']},
+        {'enfermedad': 'Trastorno digestivo', 'temp_min': 37.8, 'anomalias': ['diarrea', 'parasitos']},
+        {'enfermedad': 'Lesión locomotora', 'temp_min': 38.0, 'anomalias': ['cojera']},
+    ]
+
+    animales_enfermos = []
+    print("\n--- Predicción de enfermedades ---")
+    for doc in documentos:
+        animal_id = doc.get('id_animal', 'SIN_ID')
+        anomalia = str(doc.get('anomalias_fisicas', '')).strip().lower()
+        try:
+            temperatura = float(doc.get('temperatura', 0))
+        except (TypeError, ValueError):
+            temperatura = 0.0
+
+        for patron in patrones:
+            if temperatura >= patron['temp_min'] and any(p in anomalia for p in patron['anomalias']):
+                animales_enfermos.append({
+                    'id_animal': animal_id,
+                    'temperatura': temperatura,
+                    'anomalia': anomalia,
+                    'enfermedad': patron['enfermedad'],
+                })
+                print(
+                    f"ALERTA: {animal_id} podría tener {patron['enfermedad']} "
+                    f"(temp={temperatura}, anomalía={anomalia})."
+                )
+                break
+
+    if not animales_enfermos:
+        print("No se detectaron animales potencialmente enfermos con las reglas actuales.")
+    else:
+        print(f"Total de animales con posible enfermedad: {len(animales_enfermos)}")
+
+    return animales_enfermos
+
+
+def predecir_zonas_pastoreo(db):
+    """Predice zonas de pastoreo probables usando históricos de `fuente_dron`."""
+    if db is None:
+        print("No hay conexión a la base de datos para predecir zonas de pastoreo.")
+        return None
+
+    try:
+        documentos = list(db['fuente_dron'].find({}, {'_id': 0}))
+    except Exception as e:
+        print(f"Error al obtener datos de fuente_dron desde MongoDB: {e}")
+        return None
+
+    if not documentos:
+        print("No hay datos en la colección 'fuente_dron'.")
+        return None
+
+    try:
+        datos = pd.DataFrame(documentos)
+        if datos.empty or 'zona' not in datos.columns:
+            print("Los datos de fuente_dron no tienen el formato esperado.")
+            return None
+
+        conteo_zonas = datos['zona'].value_counts()
+        zona_mas_probable = conteo_zonas.idxmax()
+        visitas = int(conteo_zonas.iloc[0])
+        total = int(conteo_zonas.sum())
+        prob = (visitas / total) * 100 if total else 0
+
+        print("\n--- Predicción de zonas de pastoreo ---")
+        print(
+            f"Zona más probable para pastar: {zona_mas_probable} "
+            f"({visitas}/{total} registros, {prob:.1f}%)."
+        )
+
+        print("\nDistribución histórica por zona:")
+        for zona, count in conteo_zonas.items():
+            porcentaje = (count / total) * 100 if total else 0
+            print(f"- {zona}: {count} registros ({porcentaje:.1f}%)")
+
+        if 'tipo_animal' in datos.columns:
+            print("\nZona más probable por tipo de animal:")
+            predicciones_tipo = {}
+            for tipo, grupo in datos.groupby('tipo_animal'):
+                zona_tipo = grupo['zona'].value_counts().idxmax()
+                count_tipo = int(grupo['zona'].value_counts().iloc[0])
+                total_tipo = int(len(grupo))
+                predicciones_tipo[tipo] = {
+                    'zona': zona_tipo,
+                    'visitas': count_tipo,
+                    'total': total_tipo,
+                }
+                print(f"- {tipo}: {zona_tipo} ({count_tipo}/{total_tipo})")
+        else:
+            predicciones_tipo = {}
+
+        return {
+            'zona_global': zona_mas_probable,
+            'distribucion': conteo_zonas.to_dict(),
+            'por_tipo_animal': predicciones_tipo,
+        }
+    except Exception as e:
+        print(f"Error al calcular predicción de pastoreo: {e}")
+        return None
+
 def menuGanaderIA():
     print("\n--- Menú de Gestión de Ganadería con IA ---")
     print("1. Gestionar cabaña ganadera")
     print("2. Seguimiento de mercado")
     print("3. Coordinación interganadera")
     print("4. Predicción de enfermedades")
-    print("5. Salir")
+    print("5. Predicción de zonas de pastoreo")
+    print("6. Salir")
     opcion = int(input("Seleccione una opción: "))
     return opcion
 
@@ -321,10 +463,12 @@ def ganaderIA(db):
         elif opcion == 2:
             analizar_mercado(db)
         elif opcion == 3:
-            print("Funcionalidad de coordinación interganadera en desarrollo...")
+            simular_chat_ganaderos()
         elif opcion == 4:
-            print("Funcionalidad de predicción de enfermedades en desarrollo...")
+            predecir_enfermedades(db)
         elif opcion == 5:
+            predecir_zonas_pastoreo(db)
+        elif opcion == 6:
             print("Saliendo del programa. ¡Hasta luego!")
             break
         else:
